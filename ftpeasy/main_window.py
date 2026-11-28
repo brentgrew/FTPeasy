@@ -330,8 +330,7 @@ class MainWindow(QMainWindow):
         self.act_disconnect = QAction(
             style.standardIcon(QStyle.StandardPixmap.SP_DialogCloseButton), "Disconnect", self
         )
-        # Action triggered sends bool=False; wrap so idle_timeout isn't set to False/True unexpectedly
-        self.act_disconnect.triggered.connect(lambda _checked=False: self.disconnect_remote(False))
+        self.act_disconnect.triggered.connect(self._on_toolbar_connect_disconnect)
         toolbar.addAction(self.act_disconnect)
 
         toolbar.addSeparator()
@@ -899,7 +898,19 @@ class MainWindow(QMainWindow):
         self.log_view.append(f"[{ts}] {message}")
 
     def _update_connection_ui(self, connected: bool) -> None:
-        self.act_disconnect.setEnabled(connected)
+        self.act_disconnect.setEnabled(True)
+        if connected:
+            self.act_disconnect.setText("Disconnect")
+            self.act_disconnect.setIcon(
+                self.style().standardIcon(QStyle.StandardPixmap.SP_DialogCloseButton)
+            )
+            self.act_disconnect.setToolTip("Disconnect from server")
+        else:
+            self.act_disconnect.setText("Connect")
+            self.act_disconnect.setIcon(
+                self.style().standardIcon(QStyle.StandardPixmap.SP_DriveNetIcon)
+            )
+            self.act_disconnect.setToolTip("Connect using Quick Connect settings")
         self.btn_upload.setEnabled(connected)
         self.btn_download.setEnabled(connected)
         self.btn_remote_up.setEnabled(connected)
@@ -1051,6 +1062,12 @@ class MainWindow(QMainWindow):
         if (time.monotonic() - self._last_activity_ts) >= mins * 60:
             self.disconnect_remote(idle_timeout=True)
 
+    def _on_toolbar_connect_disconnect(self, _checked: bool = False) -> None:
+        if self.client and self.client.connected:
+            self.disconnect_remote(False)
+        else:
+            self.quick_connect()
+
     def disconnect_remote(self, idle_timeout: bool = False) -> None:
         self._persist_active_dirs()
         if self._transfer_worker and self._transfer_worker.isRunning():
@@ -1070,6 +1087,11 @@ class MainWindow(QMainWindow):
             mins = self.settings.idle_disconnect_minutes
             self.log(f"Auto-disconnected from server after {mins} minute(s) of inactivity.")
             self.status_bar.showMessage(f"Disconnected (idle for {mins}+ min)")
+            QMessageBox.information(
+                self,
+                "Disconnected",
+                f"The connection was closed due to inactivity ({mins} minutes).",
+            )
         else:
             self.log("Disconnected from server.")
             self.status_bar.showMessage("Disconnected")

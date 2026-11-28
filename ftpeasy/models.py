@@ -39,7 +39,7 @@ class AppSettings:
     passive_mode_default: bool = True
     save_passwords: bool = True
     timeout_seconds: int = 15
-    idle_disconnect_minutes: int = 3
+    idle_disconnect_minutes: int = 10
     last_site_name: str = ""
     theme: str = "Light"  # "Light" or "Dark"
 
