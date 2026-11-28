@@ -190,6 +190,7 @@ class MainWindow(QMainWindow):
         self._transfer_counter = 0
         self._transfer_rows: Dict[int, int] = {}
         self._transfer_items: Dict[int, TransferItem] = {}
+        self._pending_transfers: List[TransferItem] = []
 
         self._connect_worker: Optional[ConnectWorker] = None
         self._list_worker: Optional[ListDirWorker] = None
@@ -1590,16 +1591,21 @@ class MainWindow(QMainWindow):
         self._start_transfers(items)
 
     def _start_transfers(self, items: List[TransferItem]) -> None:
-        if self._transfer_worker and self._transfer_worker.isRunning():
-            QMessageBox.information(
-                self, "Transfer in Progress", "Please wait for the current transfer batch to finish."
-            )
-            return
-
         self.lbl_no_transfers.setVisible(False)
         for item in items:
             self._add_transfer_row(item)
 
+        if self._transfer_worker and self._transfer_worker.isRunning():
+            self._pending_transfers.extend(items)
+            self.status_bar.showMessage(
+                f"Queued {len(items)} item(s) ({len(self._pending_transfers)} pending)..."
+            )
+            self.log(f"Queued {len(items)} additional item(s) for transfer.")
+            return
+
+        self._launch_transfer_worker(items)
+
+    def _launch_transfer_worker(self, items: List[TransferItem]) -> None:
         self.btn_cancel_transfers.setEnabled(True)
         self.status_bar.showMessage(f"Transferring {len(items)} item(s)...")
 
@@ -1649,6 +1655,12 @@ class MainWindow(QMainWindow):
 
     def _on_transfers_finished(self) -> None:
         self._touch_activity()
+        if self._pending_transfers and self.client and self.client.connected:
+            next_batch = self._pending_transfers[:]
+            self._pending_transfers.clear()
+            self._launch_transfer_worker(next_batch)
+            return
+
         self.btn_cancel_transfers.setEnabled(False)
         self.status_bar.showMessage("Transfers finished")
         self.refresh_local()
@@ -1656,6 +1668,10 @@ class MainWindow(QMainWindow):
             self.refresh_remote()
 
     def cancel_transfers(self) -> None:
+        for item in self._pending_transfers:
+            item.status = "Cancelled"
+            self._update_transfer_row(item)
+        self._pending_transfers.clear()
         if self._transfer_worker and self._transfer_worker.isRunning():
             self._transfer_worker.cancel()
             self.log("Cancelling active transfers...")
