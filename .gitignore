@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# PyInstaller build artifacts & binaries
+build/
+dist/
+*.exe
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
