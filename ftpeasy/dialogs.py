@@ -379,7 +379,7 @@ class OverwritePromptDialog(QDialog):
         btn_row = QHBoxLayout()
         btn_cancel = QPushButton("Cancel Transfer")
         btn_overwrite = QPushButton("Overwrite This Time")
-        btn_newer = QPushButton("Always Overwrite Newer")
+        btn_newer = QPushButton("Overwrite if Newer (All)")
         btn_skip = QPushButton("Skip")
 
         btn_cancel.clicked.connect(self._on_cancel)
