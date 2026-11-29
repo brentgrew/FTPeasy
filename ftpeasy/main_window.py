@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 
 from .clients import RemoteClient
 from .config import load_profiles, load_settings, save_profiles, save_settings
-from .dialogs import SettingsDialog, SiteManagerDialog
+from .dialogs import OverwritePromptDialog, SettingsDialog, SiteManagerDialog
 from .models import (
     AppSettings,
     FileEntry,
@@ -1516,6 +1516,43 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Transfers (Upload / Download)
     # ------------------------------------------------------------------
+    def _build_upload_items(self, local_path: str, remote_dest: str, host: str) -> List[TransferItem]:
+        items: List[TransferItem] = []
+        is_dir = os.path.isdir(local_path)
+        self._transfer_counter += 1
+        items.append(
+            TransferItem(
+                id=self._transfer_counter,
+                direction="Upload",
+                host=host,
+                source=local_path,
+                destination=remote_dest,
+                is_dir=is_dir,
+                children_queued=is_dir,
+                total_size=0 if is_dir else os.path.getsize(local_path),
+            )
+        )
+        if is_dir:
+            for root, _dirs, files in os.walk(local_path):
+                rel = os.path.relpath(root, local_path)
+                remote_root = remote_dest if rel == "." else posixpath.join(remote_dest, rel.replace("\\", "/"))
+                for fname in files:
+                    local_f = os.path.join(root, fname)
+                    remote_f = posixpath.join(remote_root, fname)
+                    self._transfer_counter += 1
+                    items.append(
+                        TransferItem(
+                            id=self._transfer_counter,
+                            direction="Upload",
+                            host=host,
+                            source=local_f,
+                            destination=remote_f,
+                            is_dir=False,
+                            total_size=os.path.getsize(local_f),
+                        )
+                    )
+        return items
+
     def upload_selected(self) -> None:
         if not self.client or not self.client.connected or not self.active_profile:
             return
@@ -1525,19 +1562,8 @@ class MainWindow(QMainWindow):
             return
         items: List[TransferItem] = []
         for entry in entries:
-            self._transfer_counter += 1
             dest = posixpath.join(self.remote_dir, entry.name)
-            items.append(
-                TransferItem(
-                    id=self._transfer_counter,
-                    direction="Upload",
-                    host=self.active_profile.host,
-                    source=entry.full_path,
-                    destination=dest,
-                    is_dir=entry.is_dir,
-                    total_size=entry.size,
-                )
-            )
+            items.extend(self._build_upload_items(entry.full_path, dest, self.active_profile.host))
         self._start_transfers(items)
 
     def upload_external_paths(self, paths: List[str]) -> None:
@@ -1548,21 +1574,9 @@ class MainWindow(QMainWindow):
         for p in paths:
             if not os.path.exists(p):
                 continue
-            self._transfer_counter += 1
-            is_dir = os.path.isdir(p)
             name = os.path.basename(p.rstrip("\\/"))
             dest = posixpath.join(self.remote_dir, name)
-            items.append(
-                TransferItem(
-                    id=self._transfer_counter,
-                    direction="Upload",
-                    host=self.active_profile.host,
-                    source=p,
-                    destination=dest,
-                    is_dir=is_dir,
-                    total_size=0 if is_dir else os.path.getsize(p),
-                )
-            )
+            items.extend(self._build_upload_items(p, dest, self.active_profile.host))
         if items:
             self._start_transfers(items)
 
@@ -1613,12 +1627,38 @@ class MainWindow(QMainWindow):
             self.client,
             items,
             overwrite_policy=self.settings.overwrite_policy,
+            counter_start=self._transfer_counter,
             parent=self,
         )
         self._transfer_worker.item_updated.connect(self._update_transfer_row)
+        self._transfer_worker.item_added.connect(self._on_child_item_added)
         self._transfer_worker.log_message.connect(self.log)
         self._transfer_worker.all_finished.connect(self._on_transfers_finished)
+        self._transfer_worker.overwrite_prompt_requested.connect(self._on_overwrite_prompt)
         self._transfer_worker.start()
+
+    def _on_child_item_added(self, item: TransferItem) -> None:
+        """Add a row for a child file discovered during directory expansion."""
+        self._transfer_counter = max(self._transfer_counter, item.id)
+        self._add_transfer_row(item)
+
+    def _on_overwrite_prompt(self, item_id: int, filename: str) -> None:
+        """Show the overwrite prompt dialog on the main thread and feed the answer back."""
+        if self._transfer_worker is None:
+            return
+        dlg = OverwritePromptDialog(filename, parent=self)
+        dlg.exec()
+        choice = dlg.choice
+        if dlg.remember:
+            # Persist the choice to settings
+            if choice == OverwritePromptDialog.OVERWRITE_ONCE:
+                self.settings.overwrite_policy = "Overwrite"
+            elif choice == OverwritePromptDialog.OVERWRITE_NEWER:
+                self.settings.overwrite_policy = "Overwrite Newer"
+            elif choice == OverwritePromptDialog.SKIP:
+                self.settings.overwrite_policy = "Skip"
+            save_settings(self.settings)
+        self._transfer_worker.supply_overwrite_answer(choice)
 
     def _add_transfer_row(self, item: TransferItem) -> None:
         row = self.transfer_table.rowCount()
