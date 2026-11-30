@@ -94,6 +94,9 @@ class RemoteClient(ABC):
     def exists(self, remote_path: str) -> bool:
         pass
 
+    def get_mtime(self, remote_path: str) -> Optional[float]:
+        return None
+
     @abstractmethod
     def mkdir(self, remote_path: str) -> None:
         pass
@@ -253,6 +256,19 @@ class FTPClient(RemoteClient):
                 return any(e.name == name for e in entries)
             except Exception:
                 return False
+
+    def get_mtime(self, remote_path: str) -> Optional[float]:
+        with self._lock:
+            parent = posixpath.dirname(remote_path) or "/"
+            name = posixpath.basename(remote_path)
+            try:
+                entries = self.list_dir(parent)
+                for e in entries:
+                    if e.name == name and e.modified is not None:
+                        return e.modified.timestamp()
+            except Exception:
+                pass
+            return None
 
     def mkdir(self, remote_path: str) -> None:
         with self._lock:
@@ -471,6 +487,14 @@ class SFTPClient(RemoteClient):
                 return False
             except Exception:
                 return False
+
+    def get_mtime(self, remote_path: str) -> Optional[float]:
+        with self._lock:
+            try:
+                st = self._require().stat(remote_path)
+                return float(st.st_mtime) if st.st_mtime is not None else None
+            except Exception:
+                return None
 
     def mkdir(self, remote_path: str) -> None:
         with self._lock:
