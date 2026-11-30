@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 
 from .clients import RemoteClient
 from .config import load_profiles, load_settings, save_profiles, save_settings
-from .dialogs import SettingsDialog, SiteManagerDialog
+from .dialogs import OverwritePromptDialog, SettingsDialog, SiteManagerDialog
 from .models import (
     AppSettings,
     FileEntry,
@@ -1630,9 +1630,25 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         self._transfer_worker.item_updated.connect(self._update_transfer_row)
+        self._transfer_worker.item_added.connect(self._add_transfer_row)
+        self._transfer_worker.overwrite_prompt_requested.connect(self._on_overwrite_prompt)
         self._transfer_worker.log_message.connect(self.log)
         self._transfer_worker.all_finished.connect(self._on_transfers_finished)
         self._transfer_worker.start()
+
+    def _on_overwrite_prompt(self, _item_id: int, filename: str) -> None:
+        dlg = OverwritePromptDialog(filename, self)
+        dlg.exec()
+        if dlg.remember:
+            if dlg.choice == OverwritePromptDialog.OVERWRITE_ONCE:
+                self.settings.overwrite_policy = "Overwrite"
+            elif dlg.choice == OverwritePromptDialog.OVERWRITE_NEWER:
+                self.settings.overwrite_policy = "Overwrite Newer"
+            elif dlg.choice == OverwritePromptDialog.SKIP:
+                self.settings.overwrite_policy = "Skip"
+            save_settings(self.settings)
+        if self._transfer_worker is not None:
+            self._transfer_worker.supply_overwrite_answer(dlg.choice)
 
     def _add_transfer_row(self, item: TransferItem) -> None:
         row = self.transfer_table.rowCount()
