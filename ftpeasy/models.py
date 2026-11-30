@@ -71,6 +71,7 @@ class TransferItem:
     source: str
     destination: str
     is_dir: bool = False
+    children_queued: bool = False
     bytes_transferred: int = 0
     total_size: int = 0
     rate_bps: float = 0.0

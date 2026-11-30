@@ -183,7 +183,10 @@ class TransferWorker(QThread):
             try:
                 if item.direction == "Upload":
                     if item.is_dir:
-                        self._upload_dir(item)
+                        if item.children_queued:
+                            self._ensure_remote_dir(item.destination)
+                        else:
+                            self._upload_dir(item)
                     else:
                         if self.overwrite_policy == "Skip" and self.client.exists(item.destination):
                             item.status = "Skipped"
