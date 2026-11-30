@@ -1533,10 +1533,26 @@ class MainWindow(QMainWindow):
             )
         )
         if is_dir:
-            for root, _dirs, files in os.walk(local_path):
+            for root, dirs, files in os.walk(local_path):
                 rel = os.path.relpath(root, local_path)
                 remote_root = remote_dest if rel == "." else posixpath.join(remote_dest, rel.replace("\\", "/"))
-                for fname in files:
+                for dname in sorted(dirs):
+                    local_d = os.path.join(root, dname)
+                    remote_d = posixpath.join(remote_root, dname)
+                    self._transfer_counter += 1
+                    items.append(
+                        TransferItem(
+                            id=self._transfer_counter,
+                            direction="Upload",
+                            host=host,
+                            source=local_d,
+                            destination=remote_d,
+                            is_dir=True,
+                            children_queued=True,
+                            total_size=0,
+                        )
+                    )
+                for fname in sorted(files):
                     local_f = os.path.join(root, fname)
                     remote_f = posixpath.join(remote_root, fname)
                     self._transfer_counter += 1
