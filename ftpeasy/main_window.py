@@ -191,6 +191,7 @@ class MainWindow(QMainWindow):
         self._transfer_rows: Dict[int, int] = {}
         self._transfer_items: Dict[int, TransferItem] = {}
         self._pending_transfers: List[TransferItem] = []
+        self._scheduled_removals: set[int] = set()
 
         self._connect_worker: Optional[ConnectWorker] = None
         self._list_worker: Optional[ListDirWorker] = None
@@ -1678,6 +1679,21 @@ class MainWindow(QMainWindow):
         row = self._transfer_rows.get(item.id)
         if row is not None:
             self._populate_transfer_row(row, item)
+        if item.status in ("Completed", "Skipped", "Failed", "Cancelled") and item.id not in self._scheduled_removals:
+            self._scheduled_removals.add(item.id)
+            QTimer.singleShot(5000, lambda tid=item.id: self._remove_transfer_row_by_id(tid))
+
+    def _remove_transfer_row_by_id(self, item_id: int) -> None:
+        self._scheduled_removals.discard(item_id)
+        row = self._transfer_rows.pop(item_id, None)
+        self._transfer_items.pop(item_id, None)
+        if row is not None and 0 <= row < self.transfer_table.rowCount():
+            self.transfer_table.removeRow(row)
+            # Re-index remaining rows after removal
+            for tid, r in list(self._transfer_rows.items()):
+                if r > row:
+                    self._transfer_rows[tid] = r - 1
+        self.lbl_no_transfers.setVisible(self.transfer_table.rowCount() == 0)
 
     def _populate_transfer_row(self, row: int, item: TransferItem) -> None:
         status_text = item.status if not item.error else f"{item.status}: {item.error}"
