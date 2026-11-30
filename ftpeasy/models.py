@@ -38,6 +38,7 @@ class AppSettings:
     show_hidden_files: bool = False
     passive_mode_default: bool = True
     save_passwords: bool = True
+    sync_directories: bool = False
     timeout_seconds: int = 15
     idle_disconnect_minutes: int = 3
     last_site_name: str = ""

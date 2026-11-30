@@ -308,6 +308,9 @@ class SettingsDialog(QDialog):
         self.chk_save_pw = QCheckBox("Save site passwords in local config")
         self.chk_save_pw.setChecked(self._settings.save_passwords)
 
+        self.chk_sync_dirs = QCheckBox("Mirror / Sync directory navigation between local and remote panes")
+        self.chk_sync_dirs.setChecked(self._settings.sync_directories)
+
         form.addRow("Default Local Folder:", local_row)
         form.addRow("Theme:", self.cb_theme)
         form.addRow("If File Exists:", self.cb_overwrite)
@@ -316,6 +319,7 @@ class SettingsDialog(QDialog):
         form.addRow("", self.chk_hidden)
         form.addRow("", self.chk_passive)
         form.addRow("", self.chk_save_pw)
+        form.addRow("", self.chk_sync_dirs)
 
         layout.addLayout(form)
         layout.addStretch(1)
@@ -343,6 +347,7 @@ class SettingsDialog(QDialog):
         self._settings.show_hidden_files = self.chk_hidden.isChecked()
         self._settings.passive_mode_default = self.chk_passive.isChecked()
         self._settings.save_passwords = self.chk_save_pw.isChecked()
+        self._settings.sync_directories = self.chk_sync_dirs.isChecked()
         self.accept()
 
     def get_settings(self) -> AppSettings:

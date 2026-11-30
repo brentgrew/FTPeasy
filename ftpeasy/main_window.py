@@ -192,6 +192,7 @@ class MainWindow(QMainWindow):
         self._transfer_items: Dict[int, TransferItem] = {}
         self._pending_transfers: List[TransferItem] = []
         self._scheduled_removals: set[int] = set()
+        self._syncing_nav: bool = False
 
         self._connect_worker: Optional[ConnectWorker] = None
         self._list_worker: Optional[ListDirWorker] = None
@@ -352,6 +353,15 @@ class MainWindow(QMainWindow):
         self.act_theme = QAction("Dark Mode", self)
         self.act_theme.triggered.connect(self.toggle_theme)
         toolbar.addAction(self.act_theme)
+
+        self.act_sync_dirs = QAction(
+            style.standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView), "Sync Dirs", self
+        )
+        self.act_sync_dirs.setCheckable(True)
+        self.act_sync_dirs.setChecked(self.settings.sync_directories)
+        self.act_sync_dirs.setToolTip("Mirror folder navigation between Local and Remote panes")
+        self.act_sync_dirs.toggled.connect(self._on_sync_dirs_toggled)
+        toolbar.addAction(self.act_sync_dirs)
 
         # Spacer + Connection Badge on right of toolbar
         spacer = QWidget()
@@ -887,6 +897,50 @@ class MainWindow(QMainWindow):
         self._titlebar_filter.set_dark(is_dark)
         apply_windows_titlebar_theme(self, is_dark)
 
+    def _on_sync_dirs_toggled(self, checked: bool) -> None:
+        self.settings.sync_directories = checked
+        save_settings(self.settings)
+        self.log(f"Directory Sync {'enabled' if checked else 'disabled'}.")
+
+    def _sync_remote_step(self, folder_name: str) -> None:
+        if self._syncing_nav or not self.settings.sync_directories or not self.client or not self.client.connected:
+            return
+        self._syncing_nav = True
+        try:
+            if folder_name == "..":
+                target = posixpath.dirname(self.remote_dir.rstrip("/")) or "/"
+                if target != self.remote_dir:
+                    self.remote_dir = target
+                    self.refresh_remote()
+            else:
+                if any(e.is_dir and e.name == folder_name for e in self.remote_entries):
+                    self.remote_dir = posixpath.join(self.remote_dir, folder_name)
+                    self.refresh_remote()
+                else:
+                    self.status_bar.showMessage(f"Sync: remote folder '{folder_name}' not found")
+        finally:
+            self._syncing_nav = False
+
+    def _sync_local_step(self, folder_name: str) -> None:
+        if self._syncing_nav or not self.settings.sync_directories:
+            return
+        self._syncing_nav = True
+        try:
+            if folder_name == "..":
+                parent = os.path.dirname(self.local_dir)
+                if parent and parent != self.local_dir:
+                    self.local_dir = parent
+                    self.refresh_local()
+            else:
+                target = os.path.join(self.local_dir, folder_name)
+                if os.path.isdir(target):
+                    self.local_dir = target
+                    self.refresh_local()
+                else:
+                    self.status_bar.showMessage(f"Sync: local folder '{folder_name}' not found")
+        finally:
+            self._syncing_nav = False
+
     def toggle_theme(self) -> None:
         self.settings.theme = "Light" if self.settings.theme == "Dark" else "Dark"
         save_settings(self.settings)
@@ -1220,6 +1274,7 @@ class MainWindow(QMainWindow):
         if parent and parent != self.local_dir:
             self.local_dir = parent
             self.refresh_local()
+            self._sync_remote_step("..")
 
     def _on_local_double_click(self, row: int, _col: int) -> None:
         item = self.local_table.item(row, 0)
@@ -1229,6 +1284,7 @@ class MainWindow(QMainWindow):
         if entry.is_dir:
             self.local_dir = entry.full_path
             self.refresh_local()
+            self._sync_remote_step(entry.name)
 
     def _selected_local_entries(self) -> List[FileEntry]:
         entries: List[FileEntry] = []
@@ -1393,6 +1449,7 @@ class MainWindow(QMainWindow):
         parent = posixpath.dirname(self.remote_dir.rstrip("/")) or "/"
         self.remote_dir = parent
         self.refresh_remote()
+        self._sync_local_step("..")
 
     def _on_remote_double_click(self, row: int, _col: int) -> None:
         item = self.remote_table.item(row, 0)
@@ -1402,6 +1459,7 @@ class MainWindow(QMainWindow):
         if entry.is_dir:
             self.remote_dir = entry.full_path
             self.refresh_remote()
+            self._sync_local_step(entry.name)
 
     def _selected_remote_entries(self) -> List[FileEntry]:
         entries: List[FileEntry] = []
