@@ -34,7 +34,7 @@
   - **Site Manager** to save, edit, and organize multiple server profiles with custom ports, keys, and default local/remote directories.
 - **Per-Site Directory Memory & Session Safety**
   - Automatically remembers the **last local folder** and **last remote folder** viewed for each saved site and restores them on reconnect.
-  - **Idle Auto-Disconnect**: Automatically disconnects from the server after **10 minutes** of inactivity (configurable in Settings, or set to `0` to disable) while staying active during file transfers.
+  - **Idle Auto-Disconnect**: Automatically disconnects from the server after **3 minutes** of inactivity (configurable in Settings, or set to `0` to disable) while staying active during file transfers.
 - **Transfer Queue & Activity Log**
   - Live transfer table tracking `Host`, `Destination`, `Bytes`, `Size`, `Rate`, `Type`, `Status`, and `Source`, with **Cancel Active** and **Clear Finished** actions.
   - Timestamped **Activity Log** tab for connection diagnostics and transfer history.
