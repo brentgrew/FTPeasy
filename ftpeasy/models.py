@@ -34,7 +34,7 @@ class SiteProfile:
 class AppSettings:
     default_local_dir: str = ""
     last_local_dir: str = ""
-    overwrite_policy: str = "Ask"  # "Ask", "Overwrite", "Overwrite Newer", "Skip"
+    overwrite_policy: str = "Overwrite"  # "Overwrite", "Skip"
     show_hidden_files: bool = False
     passive_mode_default: bool = True
     save_passwords: bool = True
@@ -71,7 +71,6 @@ class TransferItem:
     source: str
     destination: str
     is_dir: bool = False
-    children_queued: bool = False
     bytes_transferred: int = 0
     total_size: int = 0
     rate_bps: float = 0.0

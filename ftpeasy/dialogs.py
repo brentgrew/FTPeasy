@@ -281,7 +281,7 @@ class SettingsDialog(QDialog):
         local_row.addWidget(btn_browse)
 
         self.cb_overwrite = QComboBox()
-        self.cb_overwrite.addItems(["Ask", "Overwrite", "Overwrite Newer", "Skip"])
+        self.cb_overwrite.addItems(["Overwrite", "Skip"])
         self.cb_overwrite.setCurrentText(self._settings.overwrite_policy)
 
         self.cb_theme = QComboBox()
@@ -347,68 +347,3 @@ class SettingsDialog(QDialog):
 
     def get_settings(self) -> AppSettings:
         return self._settings
-
-
-
-class OverwritePromptDialog(QDialog):
-    """Prompt shown when overwrite_policy is 'Ask' and a file already exists at the destination."""
-
-    # Return codes
-    CANCEL = 0
-    OVERWRITE_ONCE = 1
-    OVERWRITE_NEWER = 2
-    SKIP = 3
-
-    def __init__(self, filename: str, parent: QWidget | None = None):
-        super().__init__(parent)
-        self.setWindowTitle("File Exists")
-        self.resize(440, 180)
-        self.choice = self.CANCEL
-        self.remember = False
-
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(
-            f"The destination already contains a file named:\n\n"
-            f"  {filename}\n\n"
-            f"What would you like to do?"
-        ))
-
-        self.chk_remember = QCheckBox("Remember this setting")
-        layout.addWidget(self.chk_remember)
-
-        btn_row = QHBoxLayout()
-        btn_cancel = QPushButton("Cancel Transfer")
-        btn_overwrite = QPushButton("Overwrite This Time")
-        btn_newer = QPushButton("Overwrite if Newer (All)")
-        btn_skip = QPushButton("Skip")
-
-        btn_cancel.clicked.connect(self._on_cancel)
-        btn_overwrite.clicked.connect(self._on_overwrite)
-        btn_newer.clicked.connect(self._on_newer)
-        btn_skip.clicked.connect(self._on_skip)
-
-        btn_row.addWidget(btn_cancel)
-        btn_row.addWidget(btn_skip)
-        btn_row.addWidget(btn_overwrite)
-        btn_row.addWidget(btn_newer)
-        layout.addLayout(btn_row)
-
-    def _on_cancel(self) -> None:
-        self.choice = self.CANCEL
-        self.remember = self.chk_remember.isChecked()
-        self.reject()
-
-    def _on_overwrite(self) -> None:
-        self.choice = self.OVERWRITE_ONCE
-        self.remember = self.chk_remember.isChecked()
-        self.accept()
-
-    def _on_newer(self) -> None:
-        self.choice = self.OVERWRITE_NEWER
-        self.remember = self.chk_remember.isChecked()
-        self.accept()
-
-    def _on_skip(self) -> None:
-        self.choice = self.SKIP
-        self.remember = self.chk_remember.isChecked()
-        self.accept()
