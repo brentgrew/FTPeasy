@@ -354,15 +354,6 @@ class MainWindow(QMainWindow):
         self.act_theme.triggered.connect(self.toggle_theme)
         toolbar.addAction(self.act_theme)
 
-        self.act_sync_dirs = QAction(
-            style.standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView), "Sync Dirs", self
-        )
-        self.act_sync_dirs.setCheckable(True)
-        self.act_sync_dirs.setChecked(self.settings.sync_directories)
-        self.act_sync_dirs.setToolTip("Mirror folder navigation between Local and Remote panes")
-        self.act_sync_dirs.toggled.connect(self._on_sync_dirs_toggled)
-        toolbar.addAction(self.act_sync_dirs)
-
         # Spacer + Connection Badge on right of toolbar
         spacer = QWidget()
         spacer.setSizePolicy(spacer.sizePolicy().horizontalPolicy().Expanding, spacer.sizePolicy().verticalPolicy())
@@ -442,6 +433,14 @@ class MainWindow(QMainWindow):
         mid_col = QVBoxLayout()
         mid_col.addStretch(1)
 
+        self.btn_sync_dirs = QPushButton("Sync Dirs\nON" if self.settings.sync_directories else "Sync Dirs\nOFF")
+        self.btn_sync_dirs.setObjectName("syncToggleButton")
+        self.btn_sync_dirs.setCheckable(True)
+        self.btn_sync_dirs.setChecked(self.settings.sync_directories)
+        self.btn_sync_dirs.setToolTip("Mirror folder navigation between Local and Remote panes")
+        self.btn_sync_dirs.setFixedSize(76, 46)
+        self.btn_sync_dirs.toggled.connect(self._on_sync_dirs_toggled)
+
         self.btn_upload = QPushButton("Upload\n→")
         self.btn_upload.setObjectName("transferButton")
         self.btn_upload.setToolTip("Upload selected local files/folders to server")
@@ -454,6 +453,8 @@ class MainWindow(QMainWindow):
         self.btn_download.setFixedSize(76, 56)
         self.btn_download.clicked.connect(self.download_selected)
 
+        mid_col.addWidget(self.btn_sync_dirs)
+        mid_col.addSpacing(14)
         mid_col.addWidget(self.btn_upload)
         mid_col.addSpacing(10)
         mid_col.addWidget(self.btn_download)
@@ -799,6 +800,23 @@ class MainWindow(QMainWindow):
                     color: #484f58;
                     background-color: #161b22;
                 }
+                #syncToggleButton {
+                    background-color: #21262d;
+                    border: 1px solid #30363d;
+                    border-radius: 6px;
+                    padding: 2px 4px;
+                    font-weight: 600;
+                    color: #8b949e;
+                }
+                #syncToggleButton:hover {
+                    border-color: #58a6ff;
+                    color: #e6edf3;
+                }
+                #syncToggleButton:checked {
+                    background-color: #12261e;
+                    border: 1px solid #238636;
+                    color: #3fb950;
+                }
                 #connBadgeConnected {
                     background-color: #12261e;
                     color: #3fb950;
@@ -869,6 +887,23 @@ class MainWindow(QMainWindow):
                     color: #8c959f;
                     background: #f3f4f6;
                 }
+                #syncToggleButton {
+                    background: #ffffff;
+                    border: 1px solid #afb8c1;
+                    border-radius: 6px;
+                    padding: 2px 4px;
+                    font-weight: 600;
+                    color: #57606a;
+                }
+                #syncToggleButton:hover {
+                    border-color: #0969da;
+                    color: #24292f;
+                }
+                #syncToggleButton:checked {
+                    background: #dafbe1;
+                    border: 1px solid #2da44e;
+                    color: #1a7f37;
+                }
                 #connBadgeConnected {
                     background: #dafbe1;
                     color: #1a7f37;
@@ -899,6 +934,7 @@ class MainWindow(QMainWindow):
 
     def _on_sync_dirs_toggled(self, checked: bool) -> None:
         self.settings.sync_directories = checked
+        self.btn_sync_dirs.setText("Sync Dirs\nON" if checked else "Sync Dirs\nOFF")
         save_settings(self.settings)
         self.log(f"Directory Sync {'enabled' if checked else 'disabled'}.")
 
