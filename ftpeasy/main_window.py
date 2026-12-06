@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import posixpath
 import shutil
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -54,6 +55,8 @@ from .models import (
 )
 from .workers import ConnectWorker, ListDirWorker, RemoteActionWorker, TransferWorker
 from .win_theme import WindowsDarkTitleBarFilter, apply_windows_titlebar_theme, load_app_icon
+from .file_icons import get_file_type_icon
+from .viewers import FileViewerDialog
 
 
 MIME_LOCAL_DRAG = "application/x-ftpeasy-local"
@@ -1266,7 +1269,11 @@ class MainWindow(QMainWindow):
 
         sort_prefix = "0_" if is_parent else ("1_" if entry.is_dir else "2_")
         name_item = SortableTableItem(entry.name, sort_prefix + entry.name.lower(), is_parent=is_parent)
-        icon = self._folder_icon if entry.is_dir else self._icon_provider.icon(QFileInfo(entry.full_path))
+        if entry.is_dir:
+            icon = self._folder_icon
+        else:
+            fallback = self._icon_provider.icon(QFileInfo(entry.full_path))
+            icon = get_file_type_icon(entry.name, fallback)
         name_item.setIcon(icon)
         name_item.setData(Qt.ItemDataRole.UserRole, entry)
 
@@ -1381,6 +1388,8 @@ class MainWindow(QMainWindow):
     def _show_local_context_menu(self, pos) -> None:
         menu = QMenu(self)
         entries = self._selected_local_entries()
+        if len(entries) == 1 and not entries[0].is_dir:
+            menu.addAction("View File...", self.view_local_file)
         if entries and self.client and self.client.connected:
             menu.addAction("Upload to Server →", self.upload_selected)
             menu.addSeparator()
@@ -1447,7 +1456,8 @@ class MainWindow(QMainWindow):
 
         sort_prefix = "0_" if is_parent else ("1_" if entry.is_dir else "2_")
         name_item = SortableTableItem(entry.name, sort_prefix + entry.name.lower(), is_parent=is_parent)
-        name_item.setIcon(self._folder_icon if entry.is_dir else self._file_icon)
+        icon = self._folder_icon if entry.is_dir else get_file_type_icon(entry.name, self._file_icon)
+        name_item.setIcon(icon)
         name_item.setData(Qt.ItemDataRole.UserRole, entry)
 
         size_item = SortableTableItem(
@@ -1595,6 +1605,8 @@ class MainWindow(QMainWindow):
             return
         menu = QMenu(self)
         entries = self._selected_remote_entries()
+        if len(entries) == 1 and not entries[0].is_dir:
+            menu.addAction("View File...", self.view_remote_file)
         if entries:
             menu.addAction("← Download to Local", self.download_selected)
             menu.addSeparator()
@@ -1607,6 +1619,43 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction("Refresh", self.refresh_remote)
         menu.exec(self.remote_table.viewport().mapToGlobal(pos))
+
+    def view_local_file(self) -> None:
+        entries = self._selected_local_entries()
+        if len(entries) != 1 or entries[0].is_dir:
+            return
+        entry = entries[0]
+        dlg = FileViewerDialog(entry.full_path, entry.name, self)
+        dlg.exec()
+
+    def view_remote_file(self) -> None:
+        if not self.client or not self.client.connected:
+            return
+        entries = self._selected_remote_entries()
+        if len(entries) != 1 or entries[0].is_dir:
+            return
+        entry = entries[0]
+        tmp_dir = tempfile.mkdtemp(prefix="ftpeasy_view_")
+        tmp_path = os.path.join(tmp_dir, entry.name)
+        client = self.client
+        self.status_bar.showMessage(f"Downloading {entry.name} for preview...")
+
+        def _fetch() -> str:
+            client.download_file(entry.full_path, tmp_path, total_size=entry.size)
+            return tmp_path
+
+        self._view_worker = RemoteActionWorker(_fetch, parent=self)
+        self._view_worker.succeeded.connect(lambda p, d=tmp_dir, n=entry.name: self._open_remote_viewer(p, d, n))
+        self._view_worker.failed.connect(lambda err, d=tmp_dir: (shutil.rmtree(d, ignore_errors=True), self._on_remote_action_failed(err)))
+        self._view_worker.start()
+
+    def _open_remote_viewer(self, tmp_path: str, tmp_dir: str, name: str) -> None:
+        self.status_bar.showMessage("Ready")
+        try:
+            dlg = FileViewerDialog(tmp_path, name, self)
+            dlg.exec()
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
     # ------------------------------------------------------------------
     # Transfers (Upload / Download)
