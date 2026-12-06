@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QSpinBox,
     QSplitter,
@@ -53,7 +54,7 @@ from .models import (
     format_rate,
     format_size,
 )
-from .workers import ConnectWorker, ListDirWorker, RemoteActionWorker, TransferWorker
+from .workers import ConnectWorker, DeleteWorker, ListDirWorker, RemoteActionWorker, TransferWorker
 from .win_theme import WindowsDarkTitleBarFilter, apply_windows_titlebar_theme, load_app_icon
 from .file_icons import get_file_type_icon
 from .viewers import FileViewerDialog
@@ -483,6 +484,12 @@ class MainWindow(QMainWindow):
         # Status Bar
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
+        self.delete_progress = QProgressBar()
+        self.delete_progress.setFixedWidth(200)
+        self.delete_progress.setFixedHeight(16)
+        self.delete_progress.setTextVisible(True)
+        self.delete_progress.setVisible(False)
+        self.status_bar.addPermanentWidget(self.delete_progress)
         self.status_bar.showMessage("Ready")
 
     def _make_mini_btn(self, icon_pm: QStyle.StandardPixmap, tooltip: str, slot) -> QToolButton:
@@ -1371,19 +1378,11 @@ class MainWindow(QMainWindow):
         reply = QMessageBox.question(
             self,
             "Delete Local Files",
-            f"Permanently delete {len(entries)} selected local item(s)?",
+            f"Move {len(entries)} selected local item(s) to the Recycle Bin?",
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        for entry in entries:
-            try:
-                if entry.is_dir:
-                    shutil.rmtree(entry.full_path)
-                else:
-                    os.remove(entry.full_path)
-            except OSError as exc:
-                QMessageBox.critical(self, "Delete Error", f"{entry.name}: {exc}")
-        self.refresh_local()
+        self._start_delete_worker(entries, client=None)
 
     def _show_local_context_menu(self, pos) -> None:
         menu = QMenu(self)
@@ -1570,14 +1569,46 @@ class MainWindow(QMainWindow):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        client = self.client
+        self._start_delete_worker(entries, client=self.client)
 
-        def _do_delete() -> str:
-            for e in entries:
-                client.delete(e.full_path, e.is_dir)
-            return f"Deleted {len(entries)} remote item(s)."
+    def _start_delete_worker(self, entries: List[FileEntry], client: Optional[RemoteClient]) -> None:
+        total = len(entries)
+        self.delete_progress.setRange(0, total)
+        self.delete_progress.setValue(0)
+        self.delete_progress.setFormat("Deleting %v / %m")
+        self.delete_progress.setVisible(True)
+        self.status_bar.showMessage(f"Deleting {total} item(s)...")
 
-        self._run_remote_action(_do_delete)
+        is_remote = client is not None
+        self._delete_worker = DeleteWorker(entries, client=client, parent=self)
+        self._delete_worker.progress.connect(self._on_delete_progress)
+        self._delete_worker.succeeded.connect(lambda msg, r=is_remote: self._on_delete_finished(msg, r))
+        self._delete_worker.failed.connect(lambda err, r=is_remote: self._on_delete_failed(err, r))
+        self._delete_worker.start()
+
+    def _on_delete_progress(self, done: int, total: int, name: str) -> None:
+        self.delete_progress.setMaximum(max(total, 1))
+        self.delete_progress.setValue(done)
+        self.status_bar.showMessage(f"Deleting ({done}/{total}): {name}")
+
+    def _on_delete_finished(self, msg: str, is_remote: bool) -> None:
+        self.delete_progress.setVisible(False)
+        self.log(msg)
+        self.status_bar.showMessage(msg)
+        if is_remote:
+            self.refresh_remote()
+        else:
+            self.refresh_local()
+
+    def _on_delete_failed(self, err: str, is_remote: bool) -> None:
+        self.delete_progress.setVisible(False)
+        self.log(f"Delete failed: {err}")
+        self.status_bar.showMessage("Delete failed")
+        QMessageBox.critical(self, "Delete Error", err)
+        if is_remote:
+            self.refresh_remote()
+        else:
+            self.refresh_local()
 
     def remote_chmod(self) -> None:
         if not self.client or not self.client.connected:

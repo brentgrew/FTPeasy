@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import ctypes
 import os
 import posixpath
+import shutil
+import sys
 import threading
 from typing import Callable, List
 
@@ -9,6 +12,73 @@ from PySide6.QtCore import QObject, QThread, Signal
 
 from .clients import RemoteClient, create_client
 from .models import FileEntry, SiteProfile, TransferItem
+
+
+def move_to_recycle_bin(path: str) -> None:
+    """Move a local file or folder to the Windows Recycle Bin."""
+    abs_path = os.path.abspath(path)
+    if sys.platform == "win32":
+        class SHFILEOPSTRUCTW(ctypes.Structure):
+            _fields_ = [
+                ("hwnd", ctypes.c_void_p),
+                ("wFunc", ctypes.c_uint),
+                ("pFrom", ctypes.c_wchar_p),
+                ("pTo", ctypes.c_wchar_p),
+                ("fFlags", ctypes.c_ushort),
+                ("fAnyOperationsAborted", ctypes.c_bool),
+                ("hNameMappings", ctypes.c_void_p),
+                ("lpszProgressTitle", ctypes.c_wchar_p),
+            ]
+
+        FO_DELETE = 3
+        FOF_SILENT = 0x0004
+        FOF_NOCONFIRMATION = 0x0010
+        FOF_ALLOWUNDO = 0x0040
+        FOF_NOERRORUI = 0x0400
+
+        op = SHFILEOPSTRUCTW()
+        op.wFunc = FO_DELETE
+        op.pFrom = abs_path + "\0\0"
+        op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+        res = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+        if res != 0:
+            raise OSError(f"Recycle Bin operation failed (code {res}) for {abs_path}")
+    else:
+        if os.path.isdir(abs_path):
+            shutil.rmtree(abs_path)
+        else:
+            os.remove(abs_path)
+
+
+class DeleteWorker(QThread):
+    progress = Signal(int, int, str)  # (done, total, current_name)
+    succeeded = Signal(str)
+    failed = Signal(str)
+
+    def __init__(
+        self,
+        entries: List[FileEntry],
+        client: RemoteClient | None = None,
+        parent: QObject | None = None,
+    ):
+        super().__init__(parent)
+        self.entries = entries
+        self.client = client
+
+    def run(self) -> None:
+        total = len(self.entries)
+        try:
+            for idx, entry in enumerate(self.entries, start=1):
+                self.progress.emit(idx - 1, total, entry.name)
+                if self.client is not None:
+                    self.client.delete(entry.full_path, entry.is_dir)
+                else:
+                    move_to_recycle_bin(entry.full_path)
+                self.progress.emit(idx, total, entry.name)
+            noun = "remote" if self.client is not None else "local (Recycle Bin)"
+            self.succeeded.emit(f"Deleted {total} {noun} item(s).")
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 class ConnectWorker(QThread):
