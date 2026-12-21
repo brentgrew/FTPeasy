@@ -97,6 +97,9 @@ class RemoteClient(ABC):
     def get_mtime(self, remote_path: str) -> Optional[float]:
         return None
 
+    def get_size(self, remote_path: str) -> Optional[int]:
+        return None
+
     @abstractmethod
     def mkdir(self, remote_path: str) -> None:
         pass
@@ -269,6 +272,22 @@ class FTPClient(RemoteClient):
             except Exception:
                 pass
             return None
+
+    def get_size(self, remote_path: str) -> Optional[int]:
+        with self._lock:
+            try:
+                sz = self._require().size(remote_path)
+                return int(sz) if sz is not None else None
+            except Exception:
+                return None
+
+    def get_size(self, remote_path: str) -> Optional[int]:
+        with self._lock:
+            try:
+                st = self._require().stat(remote_path)
+                return int(st.st_size) if st.st_size is not None else None
+            except Exception:
+                return None
 
     def mkdir(self, remote_path: str) -> None:
         with self._lock:
@@ -493,6 +512,14 @@ class SFTPClient(RemoteClient):
             try:
                 st = self._require().stat(remote_path)
                 return float(st.st_mtime) if st.st_mtime is not None else None
+            except Exception:
+                return None
+
+    def get_size(self, remote_path: str) -> Optional[int]:
+        with self._lock:
+            try:
+                st = self._require().stat(remote_path)
+                return int(st.st_size) if st.st_size is not None else None
             except Exception:
                 return None
 

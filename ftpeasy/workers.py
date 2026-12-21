@@ -247,14 +247,22 @@ class TransferWorker(QThread):
         return True
 
     def _is_source_newer(self, item: TransferItem) -> bool:
-        """Return True if the local source file is newer than the remote destination."""
+        """Return True if the source file has a different size or newer mtime than the destination."""
         try:
             if item.direction == "Upload":
+                local_size = os.path.getsize(item.source)
+                remote_size = self.client.get_size(item.destination)
+                if remote_size is not None and local_size != remote_size:
+                    return True
                 local_mtime = os.path.getmtime(item.source)
                 remote_mtime = self.client.get_mtime(item.destination)
                 if remote_mtime is None or local_mtime > remote_mtime:
                     return True
             else:
+                remote_size = self.client.get_size(item.source)
+                local_size = os.path.getsize(item.destination) if os.path.exists(item.destination) else None
+                if remote_size is not None and local_size is not None and remote_size != local_size:
+                    return True
                 remote_mtime = self.client.get_mtime(item.source)
                 local_mtime = os.path.getmtime(item.destination) if os.path.exists(item.destination) else 0.0
                 if remote_mtime is None or remote_mtime > local_mtime:

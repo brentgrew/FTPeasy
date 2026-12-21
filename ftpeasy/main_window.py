@@ -1250,6 +1250,7 @@ class MainWindow(QMainWindow):
         self._persist_active_dirs()
 
     def _render_local_table(self) -> None:
+        selected_paths = {e.full_path for e in self._selected_local_entries()}
         filt = self.local_filter.text().strip().lower()
         self.local_table.setSortingEnabled(False)
         self.local_table.setRowCount(0)
@@ -1269,6 +1270,18 @@ class MainWindow(QMainWindow):
             self._insert_local_row(entry)
 
         self.local_table.setSortingEnabled(True)
+        if selected_paths:
+            from PySide6.QtCore import QItemSelectionModel
+            sel_model = self.local_table.selectionModel()
+            for row in range(self.local_table.rowCount()):
+                item = self.local_table.item(row, 0)
+                if item:
+                    entry: FileEntry = item.data(Qt.ItemDataRole.UserRole)
+                    if entry and entry.full_path in selected_paths:
+                        sel_model.select(
+                            self.local_table.model().index(row, 0),
+                            QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows,
+                        )
 
     def _insert_local_row(self, entry: FileEntry, is_parent: bool = False) -> None:
         row = self.local_table.rowCount()
