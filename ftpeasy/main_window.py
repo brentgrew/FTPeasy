@@ -514,9 +514,10 @@ class MainWindow(QMainWindow):
         top_row.addWidget(lbl)
         top_row.addStretch(1)
 
-        top_row.addWidget(
-            self._make_mini_btn(QStyle.StandardPixmap.SP_FileDialogToParent, "Parent Folder", self.local_go_up)
+        self.btn_local_up = self._make_mini_btn(
+            QStyle.StandardPixmap.SP_FileDialogToParent, "Parent Folder", self.local_go_up
         )
+        top_row.addWidget(self.btn_local_up)
         top_row.addWidget(
             self._make_mini_btn(QStyle.StandardPixmap.SP_FileDialogNewFolder, "New Local Folder", self.local_mkdir)
         )
@@ -941,6 +942,23 @@ class MainWindow(QMainWindow):
 
         self._titlebar_filter.set_dark(is_dark)
         apply_windows_titlebar_theme(self, is_dark)
+        self._update_parent_arrow_icons(is_dark)
+
+    def _update_parent_arrow_icons(self, is_dark: bool) -> None:
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QColor, QPainter, QPixmap, QPolygonF
+
+        pm = QPixmap(16, 16)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#e6edf3" if is_dark else "#24292f"))
+        p.drawPolygon(QPolygonF([QPointF(8, 2), QPointF(14, 9), QPointF(10.5, 9), QPointF(10.5, 14), QPointF(5.5, 14), QPointF(5.5, 9), QPointF(2, 9)]))
+        p.end()
+        icon = QIcon(pm)
+        self.btn_local_up.setIcon(icon)
+        self.btn_remote_up.setIcon(icon)
 
     def _on_sync_dirs_toggled(self, checked: bool) -> None:
         self.settings.sync_directories = checked
