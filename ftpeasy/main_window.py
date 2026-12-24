@@ -1884,6 +1884,10 @@ class MainWindow(QMainWindow):
         row = self._transfer_rows.get(item.id)
         if row is not None:
             self._populate_transfer_row(row, item)
+            if item.status == "Transferring":
+                cell = self.transfer_table.item(row, 0)
+                if cell is not None:
+                    self.transfer_table.scrollToItem(cell, QAbstractItemView.ScrollHint.EnsureVisible)
         if item.status in ("Completed", "Skipped", "Failed", "Cancelled") and item.id not in self._scheduled_removals:
             self._scheduled_removals.add(item.id)
             QTimer.singleShot(5000, lambda tid=item.id: self._remove_transfer_row_by_id(tid))
