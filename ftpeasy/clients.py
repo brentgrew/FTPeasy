@@ -100,6 +100,9 @@ class RemoteClient(ABC):
     def get_size(self, remote_path: str) -> Optional[int]:
         return None
 
+    def keepalive(self) -> None:
+        pass
+
     @abstractmethod
     def mkdir(self, remote_path: str) -> None:
         pass
@@ -281,6 +284,11 @@ class FTPClient(RemoteClient):
             except Exception:
                 return None
 
+    def keepalive(self) -> None:
+        with self._lock:
+            if self.connected and self._ftp is not None:
+                self._ftp.voidcmd("NOOP")
+
     def get_size(self, remote_path: str) -> Optional[int]:
         with self._lock:
             try:
@@ -288,6 +296,11 @@ class FTPClient(RemoteClient):
                 return int(st.st_size) if st.st_size is not None else None
             except Exception:
                 return None
+
+    def keepalive(self) -> None:
+        with self._lock:
+            if self.connected and self._sftp is not None:
+                self._sftp.stat(".")
 
     def mkdir(self, remote_path: str) -> None:
         with self._lock:
@@ -522,6 +535,11 @@ class SFTPClient(RemoteClient):
                 return int(st.st_size) if st.st_size is not None else None
             except Exception:
                 return None
+
+    def keepalive(self) -> None:
+        with self._lock:
+            if self.connected and self._sftp is not None:
+                self._sftp.stat(".")
 
     def mkdir(self, remote_path: str) -> None:
         with self._lock:

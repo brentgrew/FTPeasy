@@ -220,6 +220,12 @@ class MainWindow(QMainWindow):
         self._idle_timer.timeout.connect(self._check_idle_timeout)
         self._idle_timer.start()
 
+        self._keepalive_timer = QTimer(self)
+        self._keepalive_timer.setInterval(60000)
+        self._keepalive_timer.timeout.connect(self._send_keepalive)
+        self._keepalive_timer.start()
+        self._keepalive_worker: Optional[RemoteActionWorker] = None
+
         self._build_ui()
         self._apply_styles()
         self._populate_last_site_quick_connect()
@@ -1181,6 +1187,15 @@ class MainWindow(QMainWindow):
             return
         if (time.monotonic() - self._last_activity_ts) >= mins * 60:
             self.disconnect_remote(idle_timeout=True)
+
+    def _send_keepalive(self) -> None:
+        if not self.client or not self.client.connected or self._has_running_remote_worker():
+            return
+        if self._keepalive_worker is not None and self._keepalive_worker.isRunning():
+            return
+        client = self.client
+        self._keepalive_worker = RemoteActionWorker(lambda: (client.keepalive(), "ok")[1], parent=self)
+        self._keepalive_worker.start()
 
     def _on_toolbar_connect_disconnect(self, _checked: bool = False) -> None:
         if self.client and self.client.connected:
